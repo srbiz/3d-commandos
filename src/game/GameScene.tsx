@@ -23,7 +23,7 @@ export interface GameSnapshot {
 }
 
 export interface GameSceneHandle {
-  command: (action: ToolId | "interact" | "extract" | "focus" | "zoom-in" | "zoom-out") => void;
+  command: (action: ToolId | "interact" | "extract" | "focus" | "zoom-in" | "zoom-out" | "resupply") => void;
 }
 
 interface GameSceneProps {
@@ -568,7 +568,7 @@ const GameScene = forwardRef<GameSceneHandle, GameSceneProps>(function GameScene
       notify("All operatives moving to extraction.");
     }
 
-    function command(action: ToolId | "interact" | "extract" | "focus" | "zoom-in" | "zoom-out") {
+    function command(action: ToolId | "interact" | "extract" | "focus" | "zoom-in" | "zoom-out" | "resupply") {
       const unit = selected();
       if (action === "zoom-in" || action === "zoom-out") {
         camera.zoom = THREE.MathUtils.clamp(camera.zoom + (action === "zoom-in" ? 0.17 : -0.17), 0.72, 1.72);
@@ -580,6 +580,30 @@ const GameScene = forwardRef<GameSceneHandle, GameSceneProps>(function GameScene
         cameraTarget.set(focus.x, 0, focus.z);
         camera.position.copy(cameraTarget).add(cameraOffset);
         camera.lookAt(cameraTarget);
+        return;
+      }
+      if (action === "resupply") {
+        // Reward ad / consumable purchase: heal the squad and refill ammo.
+        // Allowed while paused (the store and rewarded ad open from the pause menu).
+        if (finished) return;
+        let restored = false;
+        for (const candidate of units) {
+          if (!candidate.alive) continue;
+          const capacity = candidate.id === "duke" ? 4 : candidate.id === "tread" ? 6 : 5;
+          if (candidate.health < 100) {
+            candidate.health = 100;
+            restored = true;
+          }
+          if (candidate.ammo < capacity) {
+            candidate.ammo = capacity;
+            restored = true;
+          }
+        }
+        notify(
+          restored ? "Supply drop secured. Health and ammunition restored." : "Squad already at full strength.",
+          restored ? "success" : "normal",
+        );
+        sendSnapshot();
         return;
       }
       if (!unit || !latest.current.playing || finished) return;

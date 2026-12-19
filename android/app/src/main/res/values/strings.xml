@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Commandos</string>
+    <!-- AdMob APPLICATION ID (not an ad unit ID). Ships as Google's sample ID
+         so test ads render out of the box — replace before release and keep
+         it in sync with src/monetization/adUnits.ts. -->
+    <string name="admob_app_id">ca-app-pub-3940256099942544~3347511713</string>
+    <string name="title_activity_main">Commandos</string>
+    <string name="package_name">com.srbiz.commandos</string>
+    <string name="custom_url_scheme">com.srbiz.commandos</string>
+</resources>

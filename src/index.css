@@ -74,6 +74,35 @@ kbd { display: inline-block; min-width: 17px; padding: 2px 3px; border: 1px soli
 @keyframes status-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
 @keyframes tool-pop { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 
+/* --- Monetization: AdMob top banner shifts the shell so the top bar stays visible --- */
+html.ad-banner-active .game-shell { top: var(--ad-banner-height, 64px); height: calc(100dvh - var(--ad-banner-height, 64px)); transition: top .22s ease, height .22s ease; }
+
+/* --- Field armory (in-app purchase) window --- */
+.store-window { width: min(700px, 100%); }
+.store-intro { margin: 12px 0 4px; max-width: 560px; }
+.store-grid { display: flex; flex-direction: column; gap: 11px; margin: 24px 0 18px; }
+.store-item { display: flex; align-items: center; gap: 16px; padding: 15px 17px; border: 1px solid rgba(220, 225, 202, .18); background: rgba(220, 225, 202, .04); transition: border-color .2s, background .2s; }
+.store-item:hover { border-color: rgba(213, 191, 143, .45); }
+.store-item.owned { border-color: rgba(169, 198, 164, .5); background: rgba(169, 198, 164, .07); }
+.store-item-icon { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border: 1px solid rgba(205, 183, 134, .4); color: #cdb786; }
+.store-item.owned .store-item-icon { border-color: rgba(169, 198, 164, .5); color: #b9d2ad; }
+.store-item-main { flex: 1; min-width: 0; }
+.store-item-main strong { display: block; color: #e4e7d9; font-family: "Barlow Condensed", Impact, sans-serif; font-size: 19px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.store-item-main p { margin: 3px 0 0; color: #a9b7a9; font-size: 11.5px; line-height: 1.5; }
+.store-item-action { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; flex: none; }
+.store-price { color: #e3cf9d; font-family: "IBM Plex Mono", monospace; font-size: 11px; font-weight: 600; }
+.store-buy { min-width: 108px; height: 34px; padding: 0 12px; border: 1px solid #d3bf8f; background: #cbb582; color: #1a241d; font-family: "IBM Plex Mono", monospace; font-size: 9px; font-weight: 600; letter-spacing: .07em; transition: background .2s, opacity .2s; }
+.store-buy:hover:not(:disabled) { background: #e1c899; }
+.store-buy:disabled { border-color: rgba(211, 220, 198, .25); background: transparent; color: #8fa08f; cursor: not-allowed; }
+.store-item.owned .store-buy { border-color: rgba(169, 198, 164, .55); background: transparent; color: #b9d2ad; }
+.store-footer { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding-top: 16px; border-top: 1px solid rgba(220, 224, 202, .18); }
+.store-restore { padding: 0 0 4px; border: 0; border-bottom: 1px solid #9d9c80; background: none; color: #c8c8ac; font-family: "IBM Plex Mono", monospace; font-size: 9px; font-weight: 600; letter-spacing: .07em; }
+.store-restore:hover:not(:disabled) { color: #e2c996; border-color: #e2c996; }
+.store-restore:disabled { opacity: .45; cursor: not-allowed; }
+.store-status { color: #d7a98a; font-family: "IBM Plex Mono", monospace; font-size: 9px; letter-spacing: .05em; text-align: right; }
+.store-footnote { margin: 17px 0 0; color: #93a294; font-size: 11px; }
+.store-footnote b { color: #cfb987; font-weight: 600; }
+
 @media (max-width: 1260px) {
   .topbar { padding: 0 26px; }.topbar-operation { gap: 7px; }.brand { min-width: 225px; }.brand-title { font-size: 30px; }.brand-insignia { width: 37px; height: 37px; }
   .command-dock { gap: 14px; padding-left: 25px; padding-right: 25px; }.command-dock::before { left: 25px; }.squad-member { width: 54px; }.selected-info { width: 155px; min-width: 145px; }.ability-button { width: 56px; }.mission-action { min-width: 175px; }.mission-action > button { font-size: 9px; padding: 0 9px; }
@@ -93,3 +122,10 @@ kbd { display: inline-block; min-width: 17px; padding: 2px 3px; border: 1px soli
 }
 @media (max-width: 460px) { .help-grid { grid-template-columns: 1fr; }.mission-panel { width: 200px; }.mission-panel h1 { font-size: 38px; }.mission-summary { max-width: 190px; }.objective-row { width: 200px; }.field-controls { right: 10px; }.game-toast { top: auto; bottom: 132px; left: 12px; right: auto; }.operations-art { min-height: 166px; flex-basis: 166px; }.operations-art h2 { font-size: 32px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
+
+@media (max-width: 720px) {
+  .store-item { flex-wrap: wrap; gap: 11px; padding: 13px; }
+  .store-item-action { flex-direction: row; align-items: center; justify-content: space-between; width: 100%; }
+  .store-footer { flex-wrap: wrap; }
+  .store-status { text-align: left; }
+}
