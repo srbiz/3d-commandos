@@ -31,7 +31,7 @@ Production check: `npm run build` (or `npm run typecheck` for TypeScript only).
 ## Android build (Capacitor)
 
 The game ships as a Capacitor Android project under `android/` with
-`appId com.srbiz.commandos`. Web assets are built with Vite (single-file
+`appId com.govindbhumkar.commandos`. Web assets are built with Vite (single-file
 bundle) and synced into the native shell:
 
 ```bash
@@ -81,7 +81,7 @@ EU/EEA consent is handled at startup through the plugin's UMP flow
 ### In-app purchases (Google Play Billing)
 
 Products are defined in `src/monetization/products.ts` and must be created
-with the same IDs in Play Console for `com.srbiz.commandos`:
+with the same IDs in Play Console for `com.govindbhumkar.commandos`:
 
 | Product ID | Type | Effect |
 | --- | --- | --- |

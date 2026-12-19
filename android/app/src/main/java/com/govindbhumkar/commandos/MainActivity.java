@@ -1,4 +1,4 @@
-package com.srbiz.commandos;
+package com.govindbhumkar.commandos;
 
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;

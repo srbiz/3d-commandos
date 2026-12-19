@@ -2,7 +2,7 @@
  * Google Play in-app product catalogue.
  *
  * Every `id` must exist as an in-app product in Play Console for the
- * `com.srbiz.commandos` application, otherwise Google Play reports the
+ * `com.govindbhumkar.commandos` application, otherwise Google Play reports the
  * product as unavailable at runtime.
  */
 export interface StoreProductDef {

@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from "@capacitor/cli";
 
 const config: CapacitorConfig = {
-  appId: "com.srbiz.commandos",
+  appId: "com.govindbhumkar.commandos",
   appName: "Commandos",
   webDir: "dist",
   backgroundColor: "#101a17",

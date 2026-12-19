@@ -6,6 +6,6 @@
          it in sync with src/monetization/adUnits.ts. -->
     <string name="admob_app_id">ca-app-pub-3940256099942544~3347511713</string>
     <string name="title_activity_main">Commandos</string>
-    <string name="package_name">com.srbiz.commandos</string>
-    <string name="custom_url_scheme">com.srbiz.commandos</string>
+    <string name="package_name">com.govindbhumkar.commandos</string>
+    <string name="custom_url_scheme">com.govindbhumkar.commandos</string>
 </resources>
