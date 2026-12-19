@@ -1,15 +1,14 @@
-@import url("https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap");
 @import "tailwindcss";
 
 :root { font-family: "DM Sans", Arial, sans-serif; color: #e9e9de; background: #101a17; font-synthesis: none; text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; }
 * { box-sizing: border-box; }
 html, body, #root { width: 100%; height: 100%; margin: 0; }
-body { overflow: hidden; }
+body { overflow: hidden; overscroll-behavior: none; }
 button { font: inherit; cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 button:focus-visible { outline: 2px solid #d5bd8c; outline-offset: 3px; }
 
-.game-shell { position: relative; width: 100%; height: 100vh; height: 100dvh; min-height: 590px; overflow: hidden; isolation: isolate; background: #394b45 url("/images/briefing-norway.jpg") center / cover no-repeat; }
+.game-shell { position: relative; width: 100%; height: 100vh; height: 100dvh; min-height: min(590px, 100dvh); overflow: hidden; isolation: isolate; background: #394b45 url("/images/briefing-norway.jpg") center / cover no-repeat; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .game-canvas { position: absolute; inset: 0; z-index: 0; }
 .game-canvas canvas { width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
 .scene-grade { position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(180deg, rgba(7,17,16,.82) 0%, rgba(8,19,17,.23) 14%, transparent 31%, transparent 62%, rgba(7,15,14,.24) 75%, rgba(6,14,13,.82) 100%), linear-gradient(90deg, rgba(7,17,15,.72), rgba(7,17,15,.2) 29%, transparent 54%, rgba(6,14,13,.1) 100%); }
@@ -41,7 +40,7 @@ button:focus-visible { outline: 2px solid #d5bd8c; outline-offset: 3px; }
 
 .field-controls { position: absolute; z-index: 4; top: 143px; right: 32px; width: 46px; padding: 5px; display: flex; flex-direction: column; align-items: center; background: rgba(11,24,21,.78); border: 1px solid rgba(228,228,207,.18); backdrop-filter: blur(10px); animation: enter-right .7s .25s both; }.field-controls button { display: grid; place-items: center; width: 35px; height: 36px; padding: 0; border: 0; background: transparent; color: #d5dbce; transition: background .2s, color .2s; }.field-controls button:hover, .field-controls button.selected { color: #e3c58e; background: rgba(204,181,131,.13); }.field-controls-separator { width: 25px; height: 1px; margin: 4px 0; background: rgba(214,218,198,.2); }
 .canvas-legend { position: absolute; z-index: 3; right: 38px; bottom: 171px; display: flex; align-items: center; gap: 8px; font-family: "IBM Plex Mono", monospace; font-size: 9px; font-weight: 500; letter-spacing: .13em; color: #e2e4d8; text-shadow: 0 1px 8px #16231e; }.legend-line { width: 19px; height: 1px; background: #d4bb87; margin-right: 4px; }.legend-dot { color: #c3a873; }
-.game-toast { position: absolute; z-index: 6; top: 106px; right: 35px; max-width: 374px; display: flex; align-items: center; gap: 12px; padding: 13px 16px; border-left: 2px solid #b9bd9f; background: rgba(13,27,23,.92); backdrop-filter: blur(12px); box-shadow: 0 15px 35px rgba(0,0,0,.16); color: #e6e8dc; font-size: 12px; line-height: 1.4; animation: enter-right .32s both; }.game-toast svg { flex: none; color: #c9bf9d; }.game-toast.warning { border-color: #df8b6d; }.game-toast.warning svg { color: #eaa184; }.game-toast.success { border-color: #a9c6a4; }.game-toast.success svg { color: #b9d2ad; }
+.game-toast { position: absolute; z-index: 25; top: 106px; right: 35px; max-width: 374px; display: flex; align-items: center; gap: 12px; padding: 13px 16px; border-left: 2px solid #b9bd9f; background: rgba(13,27,23,.92); backdrop-filter: blur(12px); box-shadow: 0 15px 35px rgba(0,0,0,.16); color: #e6e8dc; font-size: 12px; line-height: 1.4; animation: enter-right .32s both; }.game-toast svg { flex: none; color: #c9bf9d; }.game-toast.warning { border-color: #df8b6d; }.game-toast.warning svg { color: #eaa184; }.game-toast.success { border-color: #a9c6a4; }.game-toast.success svg { color: #b9d2ad; }
 .tool-instruction { position: absolute; z-index: 4; left: 50%; bottom: 179px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; min-width: 370px; padding: 11px 12px 11px 15px; color: #e9e7d8; border: 1px solid rgba(221,199,156,.37); background: rgba(17,29,25,.9); backdrop-filter: blur(12px); box-shadow: 0 12px 30px rgba(0,0,0,.2); font-size: 11px; white-space: nowrap; animation: tool-pop .24s both; }.tool-instruction > svg { flex: none; color: #d9bb83; }.tool-instruction strong { font-family: "IBM Plex Mono", monospace; font-size: 10px; color: #dfc38d; }.tool-instruction span { color: #cbd1c4; }.tool-instruction button { margin-left: auto; border: 0; padding: 3px; color: #b8c3b5; background: none; }
 .sabotage-progress { position: absolute; z-index: 5; top: 135px; left: 50%; width: 245px; transform: translateX(-50%); padding: 14px 16px; background: rgba(12,26,22,.91); border: 1px solid rgba(214,184,127,.5); box-shadow: 0 15px 38px rgba(0,0,0,.25); }.sabotage-progress-label { display: flex; align-items: center; gap: 8px; color: #e7d5a9; font-family: "IBM Plex Mono", monospace; font-size: 9px; font-weight: 600; letter-spacing: .1em; }.sabotage-progress-label span { margin-left: auto; }.sabotage-track { height: 3px; margin-top: 13px; background: #4b544b; }.sabotage-track span { display: block; height: 100%; background: #d8b879; transition: width .16s linear; }
 
@@ -128,4 +127,44 @@ html.ad-banner-active .game-shell { top: var(--ad-banner-height, 64px); height: 
   .store-item-action { flex-direction: row; align-items: center; justify-content: space-between; width: 100%; }
   .store-footer { flex-wrap: wrap; }
   .store-status { text-align: left; }
+}
+
+/* ---------- Mobile / touch hardening (from mobile-browser audit) ---------- */
+
+@media (max-width: 1030px), (pointer: coarse) {
+  .topbar-actions { gap: 6px; }
+  .topbar-text-button { min-width: 40px; min-height: 40px; justify-content: center; padding: 8px 6px; }
+  .topbar-icon-button { width: 40px; height: 40px; }
+  .topbar-action-divider { margin: 0; }
+  .field-controls { width: 50px; }
+  .field-controls button { width: 40px; height: 40px; }
+  .briefing-link { min-height: 40px; padding-top: 13px; padding-bottom: 13px; }
+  .modal-close { width: 40px; height: 40px; }
+  .store-buy { height: 40px; }
+  .store-restore { padding-top: 14px; padding-bottom: 15px; }
+  .text-action { min-height: 40px; padding-top: 12px; padding-bottom: 12px; }
+  .archive-link, .archive-back { padding-top: 24px; }
+  .tool-instruction button { padding: 10px; }
+}
+
+@media (max-width: 460px) {
+  .topbar-actions { gap: 2px; }
+  .brand-title { font-size: 20px; }
+  .brand-subtitle { font-size: 5px; letter-spacing: .2em; }
+}
+
+/* Short landscape viewports: the mission panel must never reach the dock. */
+@media (max-height: 714px) and (orientation: landscape) {
+  .mission-location { display: none; }
+}
+
+/* Phone landscape (<=640px tall): compact panel + horizontal field controls
+   so squad, abilities and SABOTAGE stay visible above the fold. */
+@media (max-height: 640px) and (orientation: landscape) {
+  .mission-panel { top: 96px; }
+  .mission-summary, .mission-divider, .mission-objectives-label, .objective-row, .mission-location { display: none; }
+  .mission-panel h1 { font-size: 34px; margin: 6px 0 0; }
+  .briefing-link { margin-top: 4px; }
+  .field-controls { top: 96px; right: 12px; width: auto; flex-direction: row; }
+  .field-controls-separator { width: 1px; height: 25px; margin: 0 5px; }
 }

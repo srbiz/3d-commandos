@@ -28,6 +28,24 @@ npm run dev
 
 Production check: `npm run build` (or `npm run typecheck` for TypeScript only).
 
+## Mobile browser audit
+
+`npm run audit:mobile` (dev server must be running) drives the game in the
+bundled Chromium (`@sparticuz/chromium` + `playwright-core` — no separate
+browser download) across three phone viewports — 412×915 portrait,
+360×640 small, 844×390 landscape — using touch input. It exercises squad
+selection, move orders, sightline/zoom controls, the help / operations /
+archive / pause / store panels, the rewarded-ad toast, tool selection and
+the mission action button, then checks layout health: horizontal overflow,
+command dock below the fold, panel/dock overlap, and touch targets under
+40px. Screenshots plus a JSON report land in `audit/` (gitignored).
+
+This audit drove the mobile fixes (short-height landscape layout, ≥40px
+touch targets, toast z-index, store close returning to the pause menu,
+pinch-to-zoom, viewport/safe-area hardening); all three passes currently
+report zero findings. Blocked Google Fonts requests are the only
+environmental noise in an offline sandbox.
+
 ## Android build (Capacitor)
 
 The game ships as a Capacitor Android project under `android/` with

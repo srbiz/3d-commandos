@@ -370,6 +370,12 @@ const GameScene = forwardRef<GameSceneHandle, GameSceneProps>(function GameScene
     const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     const keys = new Set<string>();
     let touchStart: { id: number; x: number; y: number; target: THREE.Vector3; dragged: boolean } | null = null;
+    const activeTouches = new Map<number, { x: number; y: number }>();
+    let pinchStart: { dist: number; zoom: number } | null = null;
+    const pinchDistance = () => {
+      const [a, b] = [...activeTouches.values()];
+      return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+    };
 
     const selected = () => units.find((unit) => unit.id === latest.current.selectedId && unit.alive) ?? units.find((unit) => unit.alive);
     const notify = (message: string, tone: "normal" | "warning" | "success" = "normal") => latest.current.onNotify(message, tone);
@@ -699,14 +705,32 @@ const GameScene = forwardRef<GameSceneHandle, GameSceneProps>(function GameScene
 
     function onPointerDown(event: PointerEvent) {
       if (event.pointerType === "touch") {
-        touchStart = { id: event.pointerId, x: event.clientX, y: event.clientY, target: cameraTarget.clone(), dragged: false };
+        activeTouches.set(event.pointerId, { x: event.clientX, y: event.clientY });
         renderer.domElement.setPointerCapture(event.pointerId);
+        if (activeTouches.size === 2) {
+          // Second finger: cancel any drag and start a pinch-to-zoom gesture.
+          pinchStart = { dist: pinchDistance(), zoom: camera.zoom };
+          touchStart = null;
+        } else if (activeTouches.size === 1) {
+          touchStart = { id: event.pointerId, x: event.clientX, y: event.clientY, target: cameraTarget.clone(), dragged: false };
+        }
         return;
       }
       handleWorldClick(event);
     }
 
     function onPointerMove(event: PointerEvent) {
+      if (event.pointerType === "touch" && activeTouches.has(event.pointerId)) {
+        activeTouches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      }
+      if (pinchStart && activeTouches.size >= 2) {
+        const dist = pinchDistance();
+        if (pinchStart.dist > 1 && dist > 1) {
+          camera.zoom = THREE.MathUtils.clamp(pinchStart.zoom * (dist / pinchStart.dist), 0.72, 1.72);
+          camera.updateProjectionMatrix();
+        }
+        return;
+      }
       if (!touchStart || touchStart.id !== event.pointerId || !latest.current.playing) return;
       const dx = event.clientX - touchStart.x;
       const dy = event.clientY - touchStart.y;
@@ -720,6 +744,8 @@ const GameScene = forwardRef<GameSceneHandle, GameSceneProps>(function GameScene
     }
 
     function onPointerUp(event: PointerEvent) {
+      activeTouches.delete(event.pointerId);
+      if (pinchStart && activeTouches.size < 2) pinchStart = null;
       if (!touchStart || touchStart.id !== event.pointerId) return;
       if (!touchStart.dragged) handleWorldClick(event);
       touchStart = null;
@@ -952,6 +978,8 @@ const GameScene = forwardRef<GameSceneHandle, GameSceneProps>(function GameScene
       renderer.domElement.removeEventListener("pointerup", onPointerUp);
       renderer.domElement.removeEventListener("pointercancel", onPointerUp);
       renderer.domElement.removeEventListener("wheel", onWheel);
+      activeTouches.clear();
+      pinchStart = null;
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       runtimeRef.current = null;

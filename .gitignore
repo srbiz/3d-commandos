@@ -9,6 +9,9 @@ dist/
 *.local
 .DS_Store
 
+# Mobile audit artifacts (screenshots + report.json from `npm run audit:mobile`)
+audit/
+
 # Capacitor generated files live under android/ and are already ignored by
 # android/.gitignore (build outputs, capacitor.settings.gradle, synced web
 # assets, capacitor.config.json, capacitor.plugins.json).
