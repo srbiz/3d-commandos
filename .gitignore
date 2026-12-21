@@ -1,0 +1,17 @@
+# Dependencies
+node_modules/
+
+# Vite build output (synced into android/app/src/main/assets by `cap sync`)
+dist/
+
+# Logs and local env
+*.log
+*.local
+.DS_Store
+
+# Mobile audit artifacts (screenshots + report.json from `npm run audit:mobile`)
+audit/
+
+# Capacitor generated files live under android/ and are already ignored by
+# android/.gitignore (build outputs, capacitor.settings.gradle, synced web
+# assets, capacitor.config.json, capacitor.plugins.json).

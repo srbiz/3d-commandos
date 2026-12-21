@@ -23,7 +23,7 @@ export interface GameSnapshot {
 }
 
 export interface GameSceneHandle {
-  command: (action: ToolId | "interact" | "extract" | "focus" | "zoom-in" | "zoom-out") => void;
+  command: (action: ToolId | "interact" | "extract" | "focus" | "zoom-in" | "zoom-out" | "resupply") => void;
 }
 
 interface GameSceneProps {
@@ -370,6 +370,12 @@ const GameScene = forwardRef<GameSceneHandle, GameSceneProps>(function GameScene
     const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     const keys = new Set<string>();
     let touchStart: { id: number; x: number; y: number; target: THREE.Vector3; dragged: boolean } | null = null;
+    const activeTouches = new Map<number, { x: number; y: number }>();
+    let pinchStart: { dist: number; zoom: number } | null = null;
+    const pinchDistance = () => {
+      const [a, b] = [...activeTouches.values()];
+      return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+    };
 
     const selected = () => units.find((unit) => unit.id === latest.current.selectedId && unit.alive) ?? units.find((unit) => unit.alive);
     const notify = (message: string, tone: "normal" | "warning" | "success" = "normal") => latest.current.onNotify(message, tone);
@@ -568,7 +574,7 @@ const GameScene = forwardRef<GameSceneHandle, GameSceneProps>(function GameScene
       notify("All operatives moving to extraction.");
     }
 
-    function command(action: ToolId | "interact" | "extract" | "focus" | "zoom-in" | "zoom-out") {
+    function command(action: ToolId | "interact" | "extract" | "focus" | "zoom-in" | "zoom-out" | "resupply") {
       const unit = selected();
       if (action === "zoom-in" || action === "zoom-out") {
         camera.zoom = THREE.MathUtils.clamp(camera.zoom + (action === "zoom-in" ? 0.17 : -0.17), 0.72, 1.72);
@@ -580,6 +586,30 @@ const GameScene = forwardRef<GameSceneHandle, GameSceneProps>(function GameScene
         cameraTarget.set(focus.x, 0, focus.z);
         camera.position.copy(cameraTarget).add(cameraOffset);
         camera.lookAt(cameraTarget);
+        return;
+      }
+      if (action === "resupply") {
+        // Reward ad / consumable purchase: heal the squad and refill ammo.
+        // Allowed while paused (the store and rewarded ad open from the pause menu).
+        if (finished) return;
+        let restored = false;
+        for (const candidate of units) {
+          if (!candidate.alive) continue;
+          const capacity = candidate.id === "duke" ? 4 : candidate.id === "tread" ? 6 : 5;
+          if (candidate.health < 100) {
+            candidate.health = 100;
+            restored = true;
+          }
+          if (candidate.ammo < capacity) {
+            candidate.ammo = capacity;
+            restored = true;
+          }
+        }
+        notify(
+          restored ? "Supply drop secured. Health and ammunition restored." : "Squad already at full strength.",
+          restored ? "success" : "normal",
+        );
+        sendSnapshot();
         return;
       }
       if (!unit || !latest.current.playing || finished) return;
@@ -675,14 +705,32 @@ const GameScene = forwardRef<GameSceneHandle, GameSceneProps>(function GameScene
 
     function onPointerDown(event: PointerEvent) {
       if (event.pointerType === "touch") {
-        touchStart = { id: event.pointerId, x: event.clientX, y: event.clientY, target: cameraTarget.clone(), dragged: false };
+        activeTouches.set(event.pointerId, { x: event.clientX, y: event.clientY });
         renderer.domElement.setPointerCapture(event.pointerId);
+        if (activeTouches.size === 2) {
+          // Second finger: cancel any drag and start a pinch-to-zoom gesture.
+          pinchStart = { dist: pinchDistance(), zoom: camera.zoom };
+          touchStart = null;
+        } else if (activeTouches.size === 1) {
+          touchStart = { id: event.pointerId, x: event.clientX, y: event.clientY, target: cameraTarget.clone(), dragged: false };
+        }
         return;
       }
       handleWorldClick(event);
     }
 
     function onPointerMove(event: PointerEvent) {
+      if (event.pointerType === "touch" && activeTouches.has(event.pointerId)) {
+        activeTouches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      }
+      if (pinchStart && activeTouches.size >= 2) {
+        const dist = pinchDistance();
+        if (pinchStart.dist > 1 && dist > 1) {
+          camera.zoom = THREE.MathUtils.clamp(pinchStart.zoom * (dist / pinchStart.dist), 0.72, 1.72);
+          camera.updateProjectionMatrix();
+        }
+        return;
+      }
       if (!touchStart || touchStart.id !== event.pointerId || !latest.current.playing) return;
       const dx = event.clientX - touchStart.x;
       const dy = event.clientY - touchStart.y;
@@ -696,6 +744,8 @@ const GameScene = forwardRef<GameSceneHandle, GameSceneProps>(function GameScene
     }
 
     function onPointerUp(event: PointerEvent) {
+      activeTouches.delete(event.pointerId);
+      if (pinchStart && activeTouches.size < 2) pinchStart = null;
       if (!touchStart || touchStart.id !== event.pointerId) return;
       if (!touchStart.dragged) handleWorldClick(event);
       touchStart = null;
@@ -928,6 +978,8 @@ const GameScene = forwardRef<GameSceneHandle, GameSceneProps>(function GameScene
       renderer.domElement.removeEventListener("pointerup", onPointerUp);
       renderer.domElement.removeEventListener("pointercancel", onPointerUp);
       renderer.domElement.removeEventListener("wheel", onWheel);
+      activeTouches.clear();
+      pinchStart = null;
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       runtimeRef.current = null;

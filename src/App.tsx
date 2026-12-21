@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  AlertTriangle, ArrowRight, Bomb, Check, ChevronRight, Clock3, Crosshair,
+  AlertTriangle, ArrowRight, Ban, Bomb, Check, ChevronRight, Clock3, Crosshair,
   Eye, EyeOff, Footprints, HeartPulse, HelpCircle, LocateFixed, Map, Minus,
-  MousePointer2, Pause, Play, Plus, Radio, RotateCcw, ShieldCheck, Swords,
-  Syringe, Target, UserRound, Waves, X, type LucideIcon,
+  MousePointer2, Package, Pause, Play, Plus, Radio, RotateCcw, ShoppingCart,
+  ShieldCheck, Star, Swords, Syringe, Target, UserRound, Waves, X, type LucideIcon,
 } from "lucide-react";
 import GameScene, { type GameSceneHandle, type GameSnapshot } from "./game/GameScene";
 import { MISSION_ARCHIVE, MISSIONS, SPECIALISTS, type Mission, type SpecialistId, type ToolId } from "./game/data";
+import { initAds, removeTopBanner, showInterstitialAd, showRewardedAd } from "./monetization/ads";
+import { consumePendingSupplyDrop, initIap, purchase, restorePurchases } from "./monetization/iap";
+import { PRODUCTS } from "./monetization/products";
+import { useMonetization } from "./monetization/useMonetization";
 
-type Panel = "none" | "operations" | "briefing" | "help" | "pause" | "outcome";
+type Panel = "none" | "operations" | "briefing" | "help" | "pause" | "store" | "outcome";
 type Toast = { id: number; text: string; tone: "normal" | "warning" | "success" };
 
 const TOOL_META: Record<ToolId, { label: string; instruction: string; icon: LucideIcon; instant?: boolean }> = {
@@ -78,11 +82,19 @@ export default function App() {
   const [snapshot, setSnapshot] = useState<GameSnapshot>(() => blankSnapshot(MISSIONS[0]));
   const [showVision, setShowVision] = useState(true);
   const [panel, setPanel] = useState<Panel>("none");
+  // True while a child panel (store / help / operations) was opened from the
+  // pause menu, so closing it returns to the pause menu instead of the game.
+  const [openedFromPause, setOpenedFromPause] = useState(false);
+  const closeChildPanel = () => {
+    setPanel(openedFromPause ? "pause" : "none");
+    setOpenedFromPause(false);
+  };
   const [preview, setPreview] = useState<Mission>(MISSIONS[0]);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [outcome, setOutcome] = useState<"success" | "failure" | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const gameRef = useRef<GameSceneHandle>(null);
+  const mono = useMonetization();
 
   const selectedSpecialist = SPECIALISTS[selectedId];
   const selectedUnit = snapshot.units.find((unit) => unit.id === selectedId);
@@ -94,23 +106,64 @@ export default function App() {
     return () => window.clearTimeout(timeout);
   }, [toast]);
 
+  // Monetization startup: Google Play Billing first (so entitlements are
+  // known), then AdMob (skips the banner/interstitials after "Remove Ads").
+  useEffect(() => {
+    void (async () => {
+      await initIap();
+      await initAds();
+    })();
+  }, []);
+
+  // The "Remove Ads" purchase takes effect immediately.
+  useEffect(() => {
+    if (mono.entitlements.removeAds) void removeTopBanner();
+  }, [mono.entitlements.removeAds]);
+
+  // A purchased "Field Supplies" consumable is applied as an in-game resupply.
+  useEffect(() => {
+    if (mono.pendingSupplyDrop <= 0) return;
+    consumePendingSupplyDrop();
+    gameRef.current?.command("resupply");
+    notify("Field supplies delivered. Health and ammunition restored.", "success");
+  }, [mono.pendingSupplyDrop]);
+
   function notify(text: string, tone: Toast["tone"] = "normal") {
     setToast({ id: Date.now() + Math.random(), text, tone });
   }
 
-  function deploy(next: Mission) {
+  async function deploy(next: Mission) {
+    // Natural break between missions: interstitial first (skipped after
+    // "Remove Ads" or when nothing is loaded).
+    await showInterstitialAd();
     setMission(next);
     setSelectedId(next.squad[0]);
     setActiveTool(null);
     setSnapshot(blankSnapshot(next));
     setOutcome(null);
     setArchiveOpen(false);
+    setOpenedFromPause(false);
     setPanel("none");
     setRestartKey((value) => value + 1);
     notify(`Operation ${next.number} deployed. Stay out of sight.`);
   }
 
-  function restart() { deploy(mission); }
+  function restart() { void deploy(mission); }
+
+  async function handleWatchRewarded() {
+    if (!mono.native) {
+      notify("Rewarded transmissions only run in the Android build.", "warning");
+      return;
+    }
+    const reward = await showRewardedAd();
+    if (reward.earned) {
+      gameRef.current?.command("resupply");
+      notify("Supply drop inbound. Squad restored to full strength.", "success");
+      setPanel("none");
+    } else {
+      notify("Transmission ended without a supply drop.", "warning");
+    }
+  }
 
   function chooseTool(tool: ToolId) {
     if (TOOL_META[tool].instant) {
@@ -123,6 +176,7 @@ export default function App() {
   function openOperations() {
     setPreview(mission);
     setArchiveOpen(false);
+    setOpenedFromPause(panel === "pause");
     setPanel("operations");
   }
 
@@ -133,7 +187,7 @@ export default function App() {
       if ([" ", "escape", "1", "2", "3", "4", "5", "q", "e", "r", "f", "v", "c"].includes(key)) event.preventDefault();
       if (key === "escape") {
         if (panel === "outcome") return;
-        if (panel !== "none") setPanel("none");
+        if (panel !== "none") closeChildPanel();
         else if (activeTool) setActiveTool(null);
         else setPanel("pause");
         return;
@@ -228,7 +282,7 @@ export default function App() {
       {activeTool && panel === "none" && (
         <div className="tool-instruction" key={activeTool}><Target size={15} /><strong>{TOOL_META[activeTool].label} SELECTED</strong><span>{TOOL_META[activeTool].instruction}</span><button onClick={() => setActiveTool(null)} aria-label="Cancel selected tool"><X size={14} /></button></div>
       )}
-      {toast && panel === "none" && (
+      {toast && (
         <div className={`game-toast ${toast.tone}`} key={toast.id} role="status">{toast.tone === "warning" ? <AlertTriangle size={16} /> : toast.tone === "success" ? <Check size={16} /> : <Radio size={16} />}<span>{toast.text}</span></div>
       )}
       <div className="canvas-legend"><span className="legend-line" /> CLICK TO MOVE <span className="legend-dot">/</span> WASD TO PAN <span className="legend-dot">/</span> SCROLL TO ZOOM</div>
@@ -261,12 +315,12 @@ export default function App() {
       </footer>
 
       {panel !== "none" && (
-        <div className="overlay-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && panel !== "outcome") setPanel("none"); }}>
+        <div className="overlay-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && panel !== "outcome") closeChildPanel(); }}>
           {panel === "operations" && (
             <section className="operations-window" role="dialog" aria-modal="true" aria-label="Choose an operation">
               <div className="operations-art"><div className="operations-art-content"><span className="modal-kicker">THE NORTHERN CAMPAIGN / 1941</span><h2>Every move<br />has a consequence<span>.</span></h2><p>{preview.briefing}</p><div className="art-coordinate">{preview.location.toUpperCase()} <span>/</span> {preview.date}</div></div></div>
               <div className="operations-content">
-                <div className="modal-header"><div><span className="modal-kicker">FIELD OPERATIONS</span><h3>Select a mission</h3></div><button className="modal-close" onClick={() => setPanel("none")} aria-label="Close"><X size={20} /></button></div>
+                <div className="modal-header"><div><span className="modal-kicker">FIELD OPERATIONS</span><h3>Select a mission</h3></div><button className="modal-close" onClick={closeChildPanel} aria-label="Close"><X size={20} /></button></div>
                 {!archiveOpen ? <>
                   <p className="modal-intro">Three playable 3D operations based on the original campaign.</p>
                   <div className="mission-picker">{MISSIONS.map((item) => <button key={item.id} className={`mission-choice ${preview.id === item.id ? "active" : ""}`} onClick={() => setPreview(item)}><span className="mission-choice-number">{item.number}</span><span className="mission-choice-main"><strong>{item.title}</strong><small>{item.theater} <span>/</span> {item.squad.length} OPERATIVES <span>/</span> {item.date}</small></span><ChevronRight size={18} /></button>)}</div>
@@ -281,19 +335,57 @@ export default function App() {
           )}
 
           {panel === "briefing" && (
-            <section className="briefing-window" role="dialog" aria-modal="true" aria-label="Mission briefing"><div className="briefing-photo" /><div className="briefing-body"><button className="modal-close" onClick={() => setPanel("none")} aria-label="Close"><X size={20} /></button><span className="modal-kicker">CLASSIFIED / OPERATION {mission.number}</span><h2>{mission.title}<span>.</span></h2><div className="briefing-meta"><span>{mission.location}</span><span>{mission.date}</span></div><div className="briefing-rule" /><span className="briefing-section-label">ORDERS FROM COMMAND</span><p>{mission.briefing}</p><div className="briefing-team"><span>ASSIGNED SQUAD</span><strong>{mission.squad.map((id) => SPECIALISTS[id].callsign).join("  /  ")}</strong></div><button className="deploy-button" onClick={() => setPanel("none")}>RETURN TO FIELD <ArrowRight size={17} /></button></div></section>
+            <section className="briefing-window" role="dialog" aria-modal="true" aria-label="Mission briefing"><div className="briefing-photo" /><div className="briefing-body"><button className="modal-close" onClick={closeChildPanel} aria-label="Close"><X size={20} /></button><span className="modal-kicker">CLASSIFIED / OPERATION {mission.number}</span><h2>{mission.title}<span>.</span></h2><div className="briefing-meta"><span>{mission.location}</span><span>{mission.date}</span></div><div className="briefing-rule" /><span className="briefing-section-label">ORDERS FROM COMMAND</span><p>{mission.briefing}</p><div className="briefing-team"><span>ASSIGNED SQUAD</span><strong>{mission.squad.map((id) => SPECIALISTS[id].callsign).join("  /  ")}</strong></div><button className="deploy-button" onClick={closeChildPanel}>RETURN TO FIELD <ArrowRight size={17} /></button></div></section>
           )}
 
           {panel === "help" && (
             <section className="compact-window help-window" role="dialog" aria-modal="true" aria-label="How to play">
-              <div className="compact-top"><span className="modal-kicker">FIELD MANUAL / 01</span><button className="modal-close" onClick={() => setPanel("none")} aria-label="Close"><X size={20} /></button></div><h2>Plan quietly.<br /><em>Move precisely.</em></h2><p className="help-intro">Watch guard sightlines, combine your specialists' abilities, disable the target, and bring the squad home.</p>
+              <div className="compact-top"><span className="modal-kicker">FIELD MANUAL / 01</span><button className="modal-close" onClick={closeChildPanel} aria-label="Close"><X size={20} /></button></div><h2>Plan quietly.<br /><em>Move precisely.</em></h2><p className="help-intro">Watch guard sightlines, combine your specialists' abilities, disable the target, and bring the squad home.</p>
               <div className="help-grid"><div><MousePointer2 size={19} /><strong>MOVE & SELECT</strong><p>Click an operative or portrait to select. Click terrain to move, or a target to interact. Drag the battlefield to pan on touch screens.</p></div><div><Eye size={19} /><strong>STAY UNSEEN</strong><p>Use V to show sightlines. Crouch to reduce detection. An alerted garrison will pursue and fire on your team.</p></div><div><Swords size={19} /><strong>USE EQUIPMENT</strong><p>Press Q, E or R for the selected commando's tools, then click a guard or a position to use them.</p></div><div><Target size={19} /><strong>COMPLETE THE MISSION</strong><p>Press F or use the action button to sabotage the target. Extract everyone after the objective is complete.</p></div></div>
-              <div className="keyboard-strip"><span><kbd>1-5</kbd> SELECT</span><span><kbd>WASD</kbd> PAN</span><span><kbd>SCROLL</kbd> ZOOM</span><span><kbd>SPACE</kbd> PAUSE</span></div><button className="deploy-button" onClick={() => setPanel("none")}>BACK TO OPERATION <ArrowRight size={17} /></button>
+              <div className="keyboard-strip"><span><kbd>1-5</kbd> SELECT</span><span><kbd>WASD</kbd> PAN</span><span><kbd>SCROLL</kbd> ZOOM</span><span><kbd>SPACE</kbd> PAUSE</span></div><button className="deploy-button" onClick={closeChildPanel}>BACK TO OPERATION <ArrowRight size={17} /></button>
             </section>
           )}
 
           {panel === "pause" && (
-            <section className="compact-window pause-window" role="dialog" aria-modal="true" aria-label="Game paused"><div className="compact-top"><span className="modal-kicker">OPERATION {mission.number} / {mission.theater}</span><button className="modal-close" onClick={() => setPanel("none")} aria-label="Close"><X size={20} /></button></div><div className="pause-emblem"><Pause size={28} strokeWidth={1.2} /></div><h2>Operation paused<span>.</span></h2><p>Take a moment. The enemy won't.</p><div className="pause-timer"><Clock3 size={16} /> TIME IN FIELD <strong>{formatTime(snapshot.elapsed)}</strong></div><div className="pause-actions"><button className="deploy-button" onClick={() => setPanel("none")}><Play size={17} /> RESUME OPERATION <ArrowRight size={17} /></button><button onClick={restart}><RotateCcw size={17} /> RESTART MISSION</button><button onClick={openOperations}><Map size={17} /> CHOOSE OPERATION</button><button onClick={() => setPanel("help")}><HelpCircle size={17} /> FIELD MANUAL</button></div></section>
+            <section className="compact-window pause-window" role="dialog" aria-modal="true" aria-label="Game paused"><div className="compact-top"><span className="modal-kicker">OPERATION {mission.number} / {mission.theater}</span><button className="modal-close" onClick={() => setPanel("none")} aria-label="Close"><X size={20} /></button></div><div className="pause-emblem"><Pause size={28} strokeWidth={1.2} /></div><h2>Operation paused<span>.</span></h2><p>Take a moment. The enemy won't.</p><div className="pause-timer"><Clock3 size={16} /> TIME IN FIELD <strong>{formatTime(snapshot.elapsed)}</strong></div><div className="pause-actions"><button className="deploy-button" onClick={() => setPanel("none")}><Play size={17} /> RESUME OPERATION <ArrowRight size={17} /></button><button onClick={restart}><RotateCcw size={17} /> RESTART MISSION</button><button onClick={openOperations}><Map size={17} /> CHOOSE OPERATION</button><button onClick={handleWatchRewarded}><Play size={17} /> WATCH AD — SQUAD RESUPPLY</button><button onClick={() => { setOpenedFromPause(true); setPanel("store"); }}><ShoppingCart size={17} /> FIELD ARMORY (STORE)</button><button onClick={() => { setOpenedFromPause(true); setPanel("help"); }}><HelpCircle size={17} /> FIELD MANUAL</button></div></section>
+          )}
+
+          {panel === "store" && (
+            <section className="compact-window store-window" role="dialog" aria-modal="true" aria-label="Field armory">
+              <div className="compact-top"><span className="modal-kicker">FIELD ARMORY / SUPPLY &amp; UPGRADES</span><button className="modal-close" onClick={closeChildPanel} aria-label="Close"><X size={20} /></button></div>
+              <h2>Keep the campaign <em>supplied</em>.</h2>
+              <p className="store-intro">Purchases are processed by Google Play. Ads stay optional — the rewarded transmission in the pause menu is always an alternative to paying.</p>
+              <div className="store-grid">
+                {PRODUCTS.map((product) => {
+                  const owned = product.kind === "non-consumable" && mono.owned[product.id];
+                  const busy = mono.busy === product.id;
+                  const Icon = product.id === "commandos_remove_ads" ? Ban : product.id === "commandos_supporter" ? Star : Package;
+                  return (
+                    <div className={`store-item ${owned ? "owned" : ""}`} key={product.id}>
+                      <div className="store-item-icon"><Icon size={20} strokeWidth={1.6} /></div>
+                      <div className="store-item-main"><strong>{product.title}</strong><p>{product.blurb}</p></div>
+                      <div className="store-item-action">
+                        <span className="store-price">{mono.prices[product.id] ?? product.priceLabel}</span>
+                        <button
+                          className="store-buy"
+                          disabled={!mono.native || mono.status !== "ready" || mono.busy !== null || !!owned}
+                          onClick={() => void purchase(product.id)}
+                        >
+                          {owned ? "OWNED" : busy ? "WORKING…" : mono.native ? "BUY" : "ANDROID ONLY"}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="store-footer">
+                <button className="store-restore" disabled={!mono.native || mono.status !== "ready" || mono.busy !== null} onClick={() => void restorePurchases()}>RESTORE PURCHASES</button>
+                <span className="store-status" role="status">
+                  {mono.error ?? (mono.status === "initializing" ? "Contacting Google Play…" : mono.status === "error" ? "Store unavailable." : "")}
+                </span>
+              </div>
+              <p className="store-footnote">Prefer to pay with time? Close this panel and choose <b>WATCH AD — SQUAD RESUPPLY</b> from the pause menu.</p>
+            </section>
           )}
 
           {panel === "outcome" && outcome && (

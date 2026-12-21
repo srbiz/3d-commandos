@@ -6,9 +6,19 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "android:sync": "npm run build && cap sync android",
+    "android:open": "cap open android",
+    "android:run": "npm run build && cap sync android && cap run android",
+    "audit:mobile": "node scripts/mobile-audit.mjs"
   },
   "dependencies": {
+    "@capacitor-community/admob": "^9.1.0",
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/cli": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
+    "capacitor-plugin-cdv-purchase": "^13.20.1",
     "clsx": "2.1.1",
     "lucide-react": "^1.73.0",
     "react": "19.2.6",
@@ -17,15 +27,17 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@sparticuz/chromium": "^158.0.1",
     "@tailwindcss/vite": "4.1.17",
     "@types/node": "22.19.17",
     "@types/react": "19.2.7",
     "@types/react-dom": "19.2.3",
     "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "5.1.1",
+    "playwright-core": "^1.66.1",
     "tailwindcss": "4.1.17",
     "typescript": "5.9.3",
-    "vite": "7.3.7",
+    "vite": "^7.3.8",
     "vite-plugin-singlefile": "2.3.0"
   }
 }
