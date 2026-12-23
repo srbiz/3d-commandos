@@ -1,6 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import * as THREE from "three";
 import type { Mission, SpecialistId, ToolId } from "./data";
+import { audio } from "../audio";
 import { buildWorld, createSoldier, type Obstacle, type SoldierRig } from "./world";
 
 export interface UnitSnapshot {
@@ -11,6 +12,7 @@ export interface UnitSnapshot {
   disguised: boolean;
   diving: boolean;
   ammo: number;
+  carrying: boolean;
 }
 
 export interface GameSnapshot {
@@ -41,6 +43,8 @@ interface GameSceneProps {
 
 type PendingAction =
   | { type: "attack"; guardId: number; tool: ToolId; retries: number }
+  | { type: "pickup"; guardId: number; retries: number }
+  | { type: "drop" }
   | { type: "objective" }
   | { type: "decoy"; position: THREE.Vector3 }
   | { type: "charge"; position: THREE.Vector3 };
@@ -57,6 +61,7 @@ interface Unit {
   diving: boolean;
   ammo: number;
   stride: number;
+  carrying: Guard | null;
 }
 
 interface Guard {
@@ -68,6 +73,8 @@ interface Guard {
   cone: THREE.Group;
   suspicion: number;
   alive: boolean;
+  carriedBy: Unit | null;
+  bodySuspicion: number;
 }
 
 interface Effect {
@@ -337,7 +344,7 @@ const GameScene = forwardRef<GameSceneHandle, GameSceneProps>(function GameScene
         id, rig, path: [], pending: null, health: 100, alive: true,
         crouched: false, disguised: false, diving: false,
         ammo: id === "duke" ? 4 : id === "tread" ? 6 : 5,
-        stride: index * 1.7,
+        stride: index * 1.7, carrying: null,
       };
     });
 
@@ -350,8 +357,14 @@ const GameScene = forwardRef<GameSceneHandle, GameSceneProps>(function GameScene
       const cone = makeVisionCone();
       cone.position.copy(routePoints[0]);
       scene.add(cone);
-      return { id: index, rig, route: routePoints, waypoint: 1, facing: new THREE.Vector2(0, 1), cone, suspicion: 0, alive: true };
+      return { id: index, rig, route: routePoints, waypoint: 1, facing: new THREE.Vector2(0, 1), cone, suspicion: 0, alive: true, carriedBy: null, bodySuspicion: 0 };
     });
+
+    // Dev-only hook so automated probes can project guard positions to screen
+    // coordinates (stripped from production builds by the env check).
+    if ((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV === true) {
+      (window as unknown as { __game?: unknown }).__game = { guards, units, camera };
+    }
 
     let alarm = false;
     let objectiveDone = false;
@@ -385,6 +398,7 @@ const GameScene = forwardRef<GameSceneHandle, GameSceneProps>(function GameScene
         units: units.map((unit) => ({
           id: unit.id, health: Math.max(0, Math.round(unit.health)), alive: unit.alive,
           crouched: unit.crouched, disguised: unit.disguised, diving: unit.diving, ammo: unit.ammo,
+          carrying: !!unit.carrying,
         })),
         enemiesRemaining: guards.filter((guard) => guard.alive).length,
         alarm,
@@ -417,6 +431,7 @@ const GameScene = forwardRef<GameSceneHandle, GameSceneProps>(function GameScene
       guard.rig.group.rotation.z = Math.PI / 2;
       guard.rig.group.position.y = 0.22;
       guard.rig.group.scale.setScalar(0.88);
+      if (silent) audio.play("knife");
       if (!silent) triggerAlarm();
       notify(silent ? "Sentry neutralized. Remain unseen." : "Target down. The garrison is alerted.", silent ? "success" : "warning");
       sendSnapshot();
@@ -425,11 +440,13 @@ const GameScene = forwardRef<GameSceneHandle, GameSceneProps>(function GameScene
     function triggerAlarm() {
       if (alarm) return;
       alarm = true;
+      audio.play("alarm");
       notify("ALARM RAISED  |  Enemy patrols are closing in.", "warning");
       sendSnapshot();
     }
 
     function addBlast(position: THREE.Vector3, large = false) {
+      audio.play("explosion");
       const blast = new THREE.Mesh(
         new THREE.SphereGeometry(1, 16, 12),
         new THREE.MeshBasicMaterial({ color: "#f5b76b", transparent: true, opacity: 0.77, depthWrite: false }),
@@ -456,6 +473,7 @@ const GameScene = forwardRef<GameSceneHandle, GameSceneProps>(function GameScene
       world.objective.children[0].visible = false;
       addBlast(world.targetPosition, true);
       triggerAlarm();
+      audio.play("success");
       notify("Objective complete. Get every surviving commando to extraction.", "success");
       sendSnapshot();
     }
@@ -516,13 +534,47 @@ const GameScene = forwardRef<GameSceneHandle, GameSceneProps>(function GameScene
           return;
         }
         killGuard(guard, true);
+      } else if (action.type === "pickup") {
+        const corpse = guards.find((item) => item.id === action.guardId);
+        if (!corpse || corpse.alive || corpse.carriedBy || !unit.alive) return;
+        if (distance(unit.rig.group.position, corpse.rig.group.position) > 1.75) {
+          if (action.retries < 5) approachCorpse(unit, corpse, action.retries + 1);
+          else notify("Could not reach the body.", "warning");
+          return;
+        }
+        unit.carrying = corpse;
+        corpse.carriedBy = unit;
+        corpse.rig.group.visible = false;
+        audio.play("pickup");
+        notify("Body shouldered. Move it out of the patrol routes.", "normal");
+        sendSnapshot();
+      } else if (action.type === "drop") {
+        dropCarriedBody(unit, true);
       } else if (action.type === "decoy") {
         if (lure) scene.remove(lure.mesh);
         lure = { position: action.position, mesh: createDevice(action.position, "#a6cbbc"), remaining: 8 };
+        audio.play("lure");
         notify("Decoy deployed. Nearby sentries are investigating.", "success");
       } else if (action.type === "charge") {
         charges.push({ position: action.position, mesh: createDevice(action.position, "#e9bd7b"), remaining: 2.8 });
+        audio.play("beep");
         notify("Charge planted. Detonation in three seconds.", "warning");
+      }
+    }
+
+    /** Lay a carried corpse on the ground (drop click, or when the bearer falls). */
+    function dropCarriedBody(unit: Unit, audible: boolean) {
+      const corpse = unit.carrying;
+      if (!corpse) return;
+      unit.carrying = null;
+      corpse.carriedBy = null;
+      corpse.rig.group.visible = true;
+      corpse.rig.group.position.set(unit.rig.group.position.x + 0.45, 0.22, unit.rig.group.position.z + 0.3);
+      corpse.rig.group.rotation.z = Math.PI / 2;
+      if (audible) {
+        audio.play("thud");
+        notify("Body laid down.", "normal");
+        sendSnapshot();
       }
     }
 
@@ -530,6 +582,14 @@ const GameScene = forwardRef<GameSceneHandle, GameSceneProps>(function GameScene
       const fromGuard = unit.rig.group.position.clone().sub(guard.rig.group.position).setY(0).normalize();
       const point = guard.rig.group.position.clone().addScaledVector(fromGuard, 1.12);
       move(unit, point, { type: "attack", guardId: guard.id, tool, retries });
+    }
+
+    function approachCorpse(unit: Unit, corpse: Guard, retries = 0) {
+      let from = unit.rig.group.position.clone().sub(corpse.rig.group.position).setY(0);
+      if (from.lengthSq() < 0.0001) from = new THREE.Vector3(1, 0, 0);
+      from.normalize();
+      const point = corpse.rig.group.position.clone().addScaledVector(from, 1.12);
+      move(unit, point, { type: "pickup", guardId: corpse.id, retries });
     }
 
     function shoot(unit: Unit, guard: Guard, tool: "sniper" | "pistol") {
@@ -548,6 +608,7 @@ const GameScene = forwardRef<GameSceneHandle, GameSceneProps>(function GameScene
         return;
       }
       unit.ammo -= 1;
+      audio.play("gunshot");
       const direction = guard.rig.group.position.clone().sub(unit.rig.group.position);
       unit.rig.group.rotation.y = Math.atan2(direction.x, direction.z);
       const points = [unit.rig.group.position.clone().setY(1.4), guard.rig.group.position.clone().setY(1.3)];
@@ -609,6 +670,7 @@ const GameScene = forwardRef<GameSceneHandle, GameSceneProps>(function GameScene
           restored ? "Supply drop secured. Health and ammunition restored." : "Squad already at full strength.",
           restored ? "success" : "normal",
         );
+        if (restored) audio.play("success");
         sendSnapshot();
         return;
       }
@@ -618,10 +680,12 @@ const GameScene = forwardRef<GameSceneHandle, GameSceneProps>(function GameScene
       if (action === "crouch") {
         unit.crouched = !unit.crouched;
         unit.rig.group.scale.y = unit.crouched ? 0.72 : 1;
+        audio.play("click");
         notify(unit.crouched ? "Crouched. Reduced visibility and movement speed." : "Standing. Movement speed restored.");
       }
       if (action === "disguise" && unit.id === "spooky") {
         unit.disguised = !unit.disguised;
+        audio.play("click");
         notify(unit.disguised ? "Enemy uniform equipped. Avoid close inspection." : "Disguise removed.");
       }
       if (action === "dive" && unit.id === "fins") {
@@ -630,6 +694,7 @@ const GameScene = forwardRef<GameSceneHandle, GameSceneProps>(function GameScene
         } else {
           unit.diving = !unit.diving;
           unit.rig.group.scale.y = unit.diving ? 0.55 : unit.crouched ? 0.72 : 1;
+          audio.play("click");
           notify(unit.diving ? "Fins submerged. Sentries cannot spot him in the water." : "Fins surfaced.");
         }
       }
@@ -674,12 +739,21 @@ const GameScene = forwardRef<GameSceneHandle, GameSceneProps>(function GameScene
       if (!unit) return;
       if (interactive?.userData.kind === "guard") {
         const guard = guards.find((item) => item.id === interactive?.userData.id);
-        if (!guard?.alive) return;
+        if (!guard) return;
         const tool = latest.current.activeTool;
-        if (tool === "knife" || tool === "syringe") approachGuard(unit, guard, tool);
-        else if (tool === "sniper" || tool === "pistol") shoot(unit, guard, tool);
-        else notify("Choose a takedown tool, then click the sentry.");
-        return;
+        if (!guard.alive) {
+          if (tool === "take") {
+            if (unit.carrying) notify("Already carrying a body.", "warning");
+            else if (guard.carriedBy) notify("That body is already being moved.", "warning");
+            else approachCorpse(unit, guard);
+          } else notify("That sentry is already down.", "normal");
+          return;
+        }
+        if (tool === "knife" || tool === "syringe") { approachGuard(unit, guard, tool); return; }
+        if (tool === "sniper" || tool === "pistol") { shoot(unit, guard, tool); return; }
+        if (tool !== "take") { notify("Choose a takedown tool, then click the sentry."); return; }
+        // tool === "take" over a live sentry: fall through to the ground logic
+        // below so a body lying right behind him can still be grabbed.
       }
       if (interactive?.userData.kind === "objective") {
         beginObjective(unit);
@@ -694,6 +768,32 @@ const GameScene = forwardRef<GameSceneHandle, GameSceneProps>(function GameScene
       point.x = THREE.MathUtils.clamp(point.x, MIN_X + 0.3, MAX_X - 0.3);
       point.z = THREE.MathUtils.clamp(point.z, MIN_Z + 0.3, MAX_Z - 0.3);
       const tool = latest.current.activeTool;
+      if (tool === "take") {
+        if (unit.carrying) {
+          move(unit, point, { type: "drop" });
+          return;
+        }
+        // Tolerant pickup: a tap near a fallen sentry counts, not just on it.
+        const nearby = guards.find(
+          (item) => !item.alive && !item.carriedBy && distance(item.rig.group.position, point) < 2.5,
+        );
+        if (nearby) {
+          approachCorpse(unit, nearby);
+          return;
+        }
+      }
+      if (tool === "knife" || tool === "syringe" || tool === "sniper" || tool === "pistol") {
+        // Forgiving aim: a tap close to a sentry engages him even when the
+        // raycast misses his (thin) model — critical on touch screens.
+        const close = guards.find(
+          (item) => item.alive && distance(item.rig.group.position, point) < 1.7,
+        );
+        if (close) {
+          if (tool === "knife" || tool === "syringe") approachGuard(unit, close, tool);
+          else shoot(unit, close, tool);
+          return;
+        }
+      }
       if (tool === "decoy" && unit.id === "tiny") {
         move(unit, point, { type: "decoy", position: point.clone() });
       } else if (tool === "charge" && unit.id === "inferno") {
@@ -800,7 +900,7 @@ const GameScene = forwardRef<GameSceneHandle, GameSceneProps>(function GameScene
           unit.path.shift();
           if (!unit.path.length) completePending(unit);
         } else {
-          const speed = unit.crouched ? 1.36 : 2.6;
+          const speed = (unit.crouched ? 1.36 : 2.6) * (unit.carrying ? 0.75 : 1);
           position.addScaledVector(delta.normalize(), Math.min(remaining, speed * dt));
           const targetAngle = Math.atan2(delta.x, delta.z);
           const turn = THREE.MathUtils.euclideanModulo(targetAngle - unit.rig.group.rotation.y + Math.PI, Math.PI * 2) - Math.PI;
@@ -868,6 +968,15 @@ const GameScene = forwardRef<GameSceneHandle, GameSceneProps>(function GameScene
               unit.rig.group.position.y = 0.2;
               unit.rig.ring.visible = false;
               unit.rig.marker.visible = false;
+              if (unit.carrying) {
+                const corpse = unit.carrying;
+                unit.carrying = null;
+                corpse.carriedBy = null;
+                corpse.rig.group.visible = true;
+                corpse.rig.group.position.set(unit.rig.group.position.x + 0.45, 0.22, unit.rig.group.position.z + 0.3);
+                audio.play("thud");
+              }
+              audio.play("warn");
               notify(`${unit.id.toUpperCase()} is down.`, "warning");
               sendSnapshot();
             }
@@ -877,6 +986,34 @@ const GameScene = forwardRef<GameSceneHandle, GameSceneProps>(function GameScene
         const coneFill = guard.cone.children[0] as THREE.Mesh;
         (coneFill.material as THREE.MeshBasicMaterial).color.set(guard.suspicion > 0.15 || alarm ? "#df7864" : "#d3a476");
         (coneFill.material as THREE.MeshBasicMaterial).opacity = alarm ? 0.21 : 0.13 + guard.suspicion * 0.1;
+      }
+      // Patrols that spot an unhidden fallen comrade raise the alarm.
+      if (!alarm) {
+        for (const corpse of guards) {
+          if (corpse.alive || corpse.carriedBy) continue;
+          for (const guard of guards) {
+            if (!guard.alive) continue;
+            const dx = corpse.rig.group.position.x - guard.rig.group.position.x;
+            const dz = corpse.rig.group.position.z - guard.rig.group.position.z;
+            const dist = Math.hypot(dx, dz);
+            const seesBody =
+              dist > 0.001 &&
+              dist <= 5.85 &&
+              (dx * guard.facing.x + dz * guard.facing.y) / dist >= 0.76 &&
+              lineClear(guard.rig.group.position, corpse.rig.group.position, world.obstacles.slice(0, 5), 0);
+            if (seesBody) {
+              guard.bodySuspicion += dt;
+              if (guard.bodySuspicion >= 0.9) {
+                triggerAlarm();
+                notify("A sentry found a fallen comrade. The garrison is searching!", "warning");
+                break;
+              }
+            } else {
+              guard.bodySuspicion = Math.max(0, guard.bodySuspicion - dt);
+            }
+          }
+          if (alarm) break;
+        }
       }
       if (!finished && (!units.some((unit) => unit.alive) || (props.mission.required && !objectiveDone && !units.find((unit) => unit.id === props.mission.required)?.alive))) {
         finished = true;

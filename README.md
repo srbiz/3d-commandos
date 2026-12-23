@@ -13,9 +13,9 @@ A playable, independent 3D tactical-stealth prototype inspired by Pyro Studios' 
 
 - Click an operative or portrait to select; click the terrain to move.
 - Click a target or extraction zone to interact. On a touch screen, drag the battlefield to pan.
-- `1`-`5`: select an operative. `Q`, `E`, `R`: use their three equipment slots.
+- `1`-`5`: select an operative. `Q`, `E`, `R`: use their three equipment slots (Tiny also has `T`: take/carry a fallen sentry's body — patrols that spot an unhidden body raise the alarm).
 - `C`: crouch. `F`: approach/sabotage the target, then order extraction. `V`: toggle guard sightlines.
-- `WASD` or arrow keys: pan. Scroll or use the on-screen buttons: zoom. `Space`: pause.
+- `WASD` or arrow keys: pan. Scroll or use the on-screen buttons: zoom. `Space`: pause. `M`: mute/unmute the synthesized sound effects.
 
 ## Run
 

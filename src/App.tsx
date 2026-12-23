@@ -3,8 +3,9 @@ import {
   AlertTriangle, ArrowRight, Ban, Bomb, Check, ChevronRight, Clock3, Crosshair,
   Eye, EyeOff, Footprints, HeartPulse, HelpCircle, LocateFixed, Map, Minus,
   MousePointer2, Package, Pause, Play, Plus, Radio, RotateCcw, ShoppingCart,
-  ShieldCheck, Star, Swords, Syringe, Target, UserRound, Waves, X, type LucideIcon,
+  ShieldCheck, Star, Swords, Syringe, Target, UserRound, Volume2, VolumeX, Waves, X, type LucideIcon,
 } from "lucide-react";
+import { audio } from "./audio";
 import GameScene, { type GameSceneHandle, type GameSnapshot } from "./game/GameScene";
 import { MISSION_ARCHIVE, MISSIONS, SPECIALISTS, type Mission, type SpecialistId, type ToolId } from "./game/data";
 import { initAds, removeTopBanner, showInterstitialAd, showRewardedAd } from "./monetization/ads";
@@ -26,11 +27,12 @@ const TOOL_META: Record<ToolId, { label: string; instruction: string; icon: Luci
   disguise: { label: "DISGUISE", instruction: "Toggle enemy uniform", icon: UserRound, instant: true },
   dive: { label: "DIVE", instruction: "Submerge at the shoreline", icon: Waves, instant: true },
   crouch: { label: "CROUCH", instruction: "Reduce your visibility", icon: Footprints, instant: true },
+  take: { label: "TAKE BODY", instruction: "Click a fallen sentry to shoulder the body", icon: Package },
 };
 
 function blankSnapshot(mission: Mission): GameSnapshot {
   return {
-    units: mission.squad.map((id) => ({ id, health: 100, alive: true, crouched: false, disguised: false, diving: false, ammo: id === "duke" ? 4 : id === "tread" ? 6 : 5 })),
+    units: mission.squad.map((id) => ({ id, health: 100, alive: true, crouched: false, disguised: false, diving: false, ammo: id === "duke" ? 4 : id === "tread" ? 6 : 5, carrying: false })),
     enemiesRemaining: mission.guardCount,
     alarm: false,
     objectiveDone: false,
@@ -81,6 +83,7 @@ export default function App() {
   const [activeTool, setActiveTool] = useState<ToolId | null>(null);
   const [snapshot, setSnapshot] = useState<GameSnapshot>(() => blankSnapshot(MISSIONS[0]));
   const [showVision, setShowVision] = useState(true);
+  const [muted, setMuted] = useState(audio.isMuted());
   const [panel, setPanel] = useState<Panel>("none");
   // True while a child panel (store / help / operations) was opened from the
   // pause menu, so closing it returns to the pause menu instead of the game.
@@ -184,7 +187,7 @@ export default function App() {
     function handleKey(event: KeyboardEvent) {
       if (event.target instanceof HTMLElement && ["INPUT", "TEXTAREA", "SELECT"].includes(event.target.tagName)) return;
       const key = event.key.toLowerCase();
-      if ([" ", "escape", "1", "2", "3", "4", "5", "q", "e", "r", "f", "v", "c"].includes(key)) event.preventDefault();
+      if ([" ", "escape", "1", "2", "3", "4", "5", "q", "e", "r", "t", "f", "v", "c", "m"].includes(key)) event.preventDefault();
       if (key === "escape") {
         if (panel === "outcome") return;
         if (panel !== "none") closeChildPanel();
@@ -202,17 +205,49 @@ export default function App() {
         const id = mission.squad[Number(key) - 1];
         if (id) { setSelectedId(id); setActiveTool(null); }
       }
-      if (["q", "e", "r"].includes(key)) {
-        const index = { q: 0, e: 1, r: 2 }[key as "q" | "e" | "r"];
-        chooseTool(SPECIALISTS[selectedId].tools[index]);
+      if (["q", "e", "r", "t"].includes(key)) {
+        const index = { q: 0, e: 1, r: 2, t: 3 }[key as "q" | "e" | "r" | "t"];
+        const tool = SPECIALISTS[selectedId].tools[index];
+        if (tool) chooseTool(tool);
       }
       if (key === "c") gameRef.current?.command("crouch");
+      if (key === "m") {
+        const next = !audio.isMuted();
+        audio.setMuted(next);
+        setMuted(next);
+      }
       if (key === "f") gameRef.current?.command(snapshot.objectiveDone ? "extract" : "interact");
       if (key === "v") setShowVision((value) => !value);
     }
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
   }, [activeTool, mission, panel, selectedId, snapshot.objectiveDone]);
+
+  // Audio: start the Web Audio context on the first user gesture (autoplay
+  // policy), play a soft click on every button, and the outcome stingers.
+  useEffect(() => {
+    const unlock = () => {
+      audio.unlock();
+      document.removeEventListener("pointerdown", unlock);
+      document.removeEventListener("keydown", unlock);
+    };
+    document.addEventListener("pointerdown", unlock);
+    document.addEventListener("keydown", unlock);
+    const onClick = (event: MouseEvent) => {
+      if ((event.target as HTMLElement | null)?.closest("button")) audio.play("click");
+    };
+    document.addEventListener("click", onClick);
+    return () => {
+      document.removeEventListener("pointerdown", unlock);
+      document.removeEventListener("keydown", unlock);
+      document.removeEventListener("click", onClick);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (outcome === "success") audio.play("success");
+    else if (outcome === "failure") audio.play("fail");
+  }, [outcome]);
 
   return (
     <main className="game-shell">
@@ -250,6 +285,14 @@ export default function App() {
           <span className="topbar-action-divider" />
           <button className="topbar-icon-button" onClick={() => setPanel("help")} aria-label="How to play" title="How to play"><HelpCircle size={19} strokeWidth={1.65} /></button>
           <button className="topbar-icon-button" onClick={() => setPanel("pause")} aria-label="Pause game" title="Pause"><Pause size={18} strokeWidth={1.7} /></button>
+          <button
+            className="topbar-icon-button"
+            onClick={() => { const next = !audio.isMuted(); audio.setMuted(next); setMuted(next); }}
+            aria-label={muted ? "Unmute sound" : "Mute sound"}
+            title={muted ? "Sound off" : "Sound on"}
+          >
+            {muted ? <VolumeX size={18} strokeWidth={1.7} /> : <Volume2 size={18} strokeWidth={1.7} />}
+          </button>
         </div>
       </header>
 
@@ -280,7 +323,7 @@ export default function App() {
         <div className="sabotage-progress"><div className="sabotage-progress-label"><Bomb size={15} /> PLANTING CHARGE <span>{Math.round(snapshot.sabotageProgress * 100)}%</span></div><div className="sabotage-track"><span style={{ width: `${snapshot.sabotageProgress * 100}%` }} /></div></div>
       )}
       {activeTool && panel === "none" && (
-        <div className="tool-instruction" key={activeTool}><Target size={15} /><strong>{TOOL_META[activeTool].label} SELECTED</strong><span>{TOOL_META[activeTool].instruction}</span><button onClick={() => setActiveTool(null)} aria-label="Cancel selected tool"><X size={14} /></button></div>
+        <div className="tool-instruction" key={activeTool}><Target size={15} /><strong>{TOOL_META[activeTool].label} SELECTED</strong><span>{activeTool === "take" && snapshot.units.find((item) => item.id === selectedId)?.carrying ? "Tap the ground to lay the body down" : TOOL_META[activeTool].instruction}</span><button onClick={() => setActiveTool(null)} aria-label="Cancel selected tool"><X size={14} /></button></div>
       )}
       {toast && (
         <div className={`game-toast ${toast.tone}`} key={toast.id} role="status">{toast.tone === "warning" ? <AlertTriangle size={16} /> : toast.tone === "success" ? <Check size={16} /> : <Radio size={16} />}<span>{toast.text}</span></div>
@@ -308,7 +351,8 @@ export default function App() {
             const meta = TOOL_META[tool];
             const Icon = meta.icon;
             const toggled = (tool === "crouch" && selectedUnit?.crouched) || (tool === "disguise" && selectedUnit?.disguised) || (tool === "dive" && selectedUnit?.diving);
-            return <button className={`ability-button ${activeTool === tool || toggled ? "active" : ""}`} key={tool} onClick={() => chooseTool(tool)} title={`${meta.instruction} (${["Q", "E", "R"][index]})`} aria-label={`${meta.label}: ${meta.instruction}`}><span className="ability-key">{["Q", "E", "R"][index]}</span><Icon size={21} strokeWidth={1.55} /><span className="ability-label">{meta.label}</span></button>;
+            const slot = ["Q", "E", "R", "T"][index] ?? "";
+            return <button className={`ability-button ${activeTool === tool || toggled ? "active" : ""}`} key={tool} onClick={() => chooseTool(tool)} title={`${meta.instruction} (${slot})`} aria-label={`${meta.label}: ${meta.instruction}`}><span className="ability-key">{slot}</span><Icon size={21} strokeWidth={1.55} /><span className="ability-label">{meta.label}</span></button>;
           })}
         </div></div>
         <div className="mission-action"><button className={snapshot.objectiveDone ? "extraction-button" : ""} onClick={() => gameRef.current?.command(snapshot.objectiveDone ? "extract" : "interact")}>{snapshot.objectiveDone ? <ShieldCheck size={17} /> : <Target size={17} />}<span>{snapshot.objectiveDone ? "EXTRACT SQUAD" : "SABOTAGE TARGET"}</span><ArrowRight size={17} /></button><span><kbd>F</kbd> {snapshot.objectiveDone ? "MOVE ALL TO RENDEZVOUS" : "MOVE TO MISSION TARGET"}</span></div>

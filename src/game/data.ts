@@ -10,7 +10,8 @@ export type ToolId =
   | "medkit"
   | "disguise"
   | "dive"
-  | "crouch";
+  | "crouch"
+  | "take";
 
 export interface Specialist {
   id: SpecialistId;
@@ -49,8 +50,8 @@ export const SPECIALISTS: Record<SpecialistId, Specialist> = {
     number: "01",
     portrait: 0,
     color: "#a9ba79",
-    tools: ["knife", "decoy", "crouch"],
-    description: "Silent takedowns, decoys and close-quarters infiltration.",
+    tools: ["knife", "decoy", "crouch", "take"],
+    description: "Silent takedowns, decoys, body disposal and close-quarters infiltration.",
   },
   duke: {
     id: "duke",
